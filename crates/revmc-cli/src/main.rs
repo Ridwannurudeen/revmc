@@ -194,7 +194,22 @@ fn main() -> Result<()> {
     let lib;
     let f = if let Some(load) = load {
         if let Some(load) = load {
-            lib = unsafe { libloading::Library::new(load) }?;
+            // Use RTLD_GLOBAL so that builtin symbols from the host binary
+            // (`__revmc_builtin_*`) are visible when resolving the .so's undefined
+            // PLT references. Without this, dlopen(RTLD_LOCAL) would leave those
+            // entries unresolved, causing a segfault on the first builtin call.
+            #[cfg(unix)]
+            {
+                use libloading::os::unix::{Library as UnixLib, RTLD_GLOBAL, RTLD_NOW};
+                lib = unsafe {
+                    UnixLib::open(Some(load.as_os_str()), RTLD_NOW | RTLD_GLOBAL)
+                        .map(libloading::Library::from)
+                }?;
+            }
+            #[cfg(not(unix))]
+            {
+                lib = unsafe { libloading::Library::new(load) }?;
+            }
             let f: libloading::Symbol<'_, revmc::EvmCompilerFn> =
                 unsafe { lib.get(name.as_bytes())? };
             *f

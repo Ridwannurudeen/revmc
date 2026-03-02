@@ -49,6 +49,7 @@ revmc-context = { workspace = true, features = ["host-ext-any"] }
 paste.workspace = true
 similar-asserts = "1.5"
 tempfile = "3.10"
+libloading = "0.8"
 
 [features]
 default = ["llvm"]
