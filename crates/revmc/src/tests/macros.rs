@@ -21,6 +21,35 @@ macro_rules! matrix_tests {
                 crate::tests::with_llvm_backend_jit(crate::OptimizationLevel::Aggressive, run_llvm);
             }
         }
+
+        #[cfg(feature = "cranelift")]
+        mod cranelift {
+            use super::*;
+            #[allow(unused_imports)]
+            use similar_asserts::assert_eq;
+
+            fn run_cranelift(
+                compiler: &mut EvmCompiler<crate::cranelift::EvmCraneliftBackend>,
+            ) {
+                $run(compiler);
+            }
+
+            #[test]
+            fn unopt() {
+                crate::tests::with_cranelift_backend_jit(
+                    crate::OptimizationLevel::None,
+                    run_cranelift,
+                );
+            }
+
+            #[test]
+            fn opt() {
+                crate::tests::with_cranelift_backend_jit(
+                    crate::OptimizationLevel::Aggressive,
+                    run_cranelift,
+                );
+            }
+        }
     };
 
     ($name:ident = | $compiler:ident | $e:expr) => {

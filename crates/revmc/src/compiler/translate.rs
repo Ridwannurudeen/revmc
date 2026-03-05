@@ -326,15 +326,16 @@ impl<'a, B: Backend> FunctionCx<'a, B> {
                 .map(|(inst, data)| (data.pc as u64, fx.inst_entries[inst]))
                 .collect::<Vec<_>>();
             let index = fx.bcx.phi(fx.word_type, &fx.incoming_dynamic_jumps);
-            // let target =
-            //     fx.bcx.create_block_after(fx.dynamic_jump_table, "dynamic_jump_table.contd");
-            // let overflow = fx.bcx.icmp_imm(IntCC::UnsignedGreaterThan, index, max_pc as i64);
-            // fx.bcx.brif(overflow, default, target);
-
-            // fx.bcx.switch_to_block(target);
-            // let index = fx.bcx.ireduce(i32_type, index);
-            fx.add_invalid_jump();
-            fx.bcx.switch(index, return_block, &targets, true);
+            // Use a trampoline block as the switch default so that phi nodes can be
+            // properly patched (Cranelift requires Jump/Brif terminators for phi patching;
+            // Switch-generated brifs don't expose the default target as a plain jump).
+            // Note: use create_block (not create_block_after) because dynamic_jump_table
+            // is not yet in the layout at this point; it enters the layout lazily when
+            // switch.emit() builds its first instruction via ensure_inserted_block().
+            let invalid_jump_block = fx.bcx.create_block("invalid_jump");
+            fx.bcx.switch(index, invalid_jump_block, &targets, true);
+            fx.bcx.switch_to_block(invalid_jump_block);
+            fx.build_return_imm(InstructionResult::InvalidJump);
         } else {
             // No dynamic jumps.
             debug_assert!(fx.incoming_dynamic_jumps.is_empty());
@@ -398,10 +399,9 @@ impl<'a, B: Backend> FunctionCx<'a, B> {
                     }
                     ResumeKind::Indexes => {
                         let default = fx.bcx.create_block_after(resume_block, "resume_invalid");
-                        fx.bcx.switch_to_block(default);
-                        fx.call_panic("invalid `resume_at` value");
-
-                        fx.bcx.switch_to_block(resume_block);
+                        // Emit the switch first so resume_block is terminated before we
+                        // switch_to_block(default). Cranelift requires blocks to be
+                        // filled (have a terminator) before switching away from them.
                         let targets = fx
                             .resume_blocks
                             .iter()
@@ -409,6 +409,8 @@ impl<'a, B: Backend> FunctionCx<'a, B> {
                             .map(|(i, b)| (i as u64 + 1, *b))
                             .collect::<Vec<_>>();
                         fx.bcx.switch(resume_at, default, &targets, true);
+                        fx.bcx.switch_to_block(default);
+                        fx.call_panic("invalid `resume_at` value");
                     }
                 }
             }

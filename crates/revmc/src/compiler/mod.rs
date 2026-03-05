@@ -327,6 +327,9 @@ impl<B: Backend> EvmCompiler<B> {
     #[instrument(name = "translate", level = "debug", skip_all)]
     fn translate_inner(&mut self, name: &str, bytecode: &Bytecode<'_>) -> Result<B::FuncId> {
         ensure!(self.backend.function_name_is_unique(name), "function name `{name}` is not unique");
+        // FuncRef values in the builtins cache are per-DFG (per compiled function).
+        // Clear them so each new function re-declares builtins into its own DFG.
+        self.builtins.clear();
         let linkage = Linkage::Public;
         let (bcx, id) = Self::make_builder(&mut self.backend, &self.config, name, linkage)?;
         FunctionCx::translate(bcx, self.config, &mut self.builtins, bytecode)?;

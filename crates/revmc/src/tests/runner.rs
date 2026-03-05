@@ -493,6 +493,15 @@ pub fn with_llvm_backend_jit(
     with_llvm_backend(opt_level, |backend| f(&mut EvmCompiler::new(backend)));
 }
 
+#[cfg(feature = "cranelift")]
+pub fn with_cranelift_backend_jit(
+    opt_level: OptimizationLevel,
+    f: fn(&mut EvmCompiler<crate::cranelift::EvmCraneliftBackend>),
+) {
+    let backend = crate::cranelift::EvmCraneliftBackend::new(false, opt_level);
+    f(&mut EvmCompiler::new(backend));
+}
+
 pub fn set_test_dump<B: Backend>(compiler: &mut EvmCompiler<B>, module_path: &str) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap();
     let mut dump_path = root.to_path_buf();
